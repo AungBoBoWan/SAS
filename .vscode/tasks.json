@@ -1,0 +1,12 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "npm",
+			"script": "seed:teachers",
+			"problemMatcher": [],
+			"label": "npm: seed:teachers",
+			"detail": "node scripts/seed-teachers.mjs"
+		}
+	]
+}
