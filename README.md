@@ -60,3 +60,9 @@ Import the project into Vercel, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_
 - Attendance is unique per student, class, and date.
 - Do not let users assign themselves the admin role. Provision accounts and role changes with a trusted admin process.
 - The schema is for initial setup. Review it before applying to an existing database.
+
+### Class and student management update
+
+For an existing Supabase project, run supabase/migrations/20261213_class_student_management.sql in the Supabase SQL Editor after the original schema. Fresh installs can use the updated supabase/schema.sql. This adds class metadata, student profile fields, archive timestamps, and the class_instructors mapping table while preserving existing attendance rows.
+
+Student Management now stores monthly fee status and amount paid on each student. Re-run the updated migration file on existing Supabase projects so these student columns are added.
