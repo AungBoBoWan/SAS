@@ -36,6 +36,41 @@ A React/Vite attendance manager backed by Supabase Auth and PostgreSQL. Row leve
 
    The functions receive Supabase project environment variables from the Supabase runtime. Their privileged key stays server side.
 
+6. Set up Data Management for an existing or new project. Run [`supabase/migrations/20261214_data_backups.sql`](supabase/migrations/20261214_data_backups.sql) in the SQL Editor, then deploy the backup function:
+
+   ```sh
+   npx supabase functions deploy data-backups --no-verify-jwt --project-ref YOUR_PROJECT_REF
+   ```
+
+   The function creates the `sas-private-backups` bucket as private. It uses the Supabase server-side service role to snapshot all profiles, classes, instructor assignments, students, and attendance, including status and absence reason. Browser calls require a valid administrator session; the scheduled request is checked against `BACKUP_CRON_TOKEN`. `--no-verify-jwt` lets the scheduled token request reach the function, where both request types are authenticated explicitly. Restore validates the SHA-256 checksum, makes a safety snapshot first, then replaces the school tables in one database transaction. The admin history provides an in-app data viewer and a confirmed delete action for individual backup files. The service role key is only read from Supabase's Edge Function environment.
+
+7. Enable the reliable monthly schedule. In the Supabase Dashboard, enable the `pg_cron` and `pg_net` extensions. Set one long random token as an Edge Function secret (do not use the service role key):
+
+   ```sh
+   npx supabase secrets set BACKUP_CRON_TOKEN="YOUR_LONG_RANDOM_TOKEN" --project-ref YOUR_PROJECT_REF
+   ```
+
+   Add the project URL and the same random token to Supabase Vault using the SQL Editor (replace the example values):
+
+   ```sql
+   select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co', 'supabase_url');
+   select vault.create_secret('YOUR_LONG_RANDOM_TOKEN', 'sas_backup_cron_token');
+   ```
+
+   Then schedule the first day of each month at 00:05 UTC. The job backs up the previous month and marks its file as automatic, so retries do not create a duplicate for that month:
+
+   ```sql
+   select cron.schedule('sas-monthly-backup', '5 0 1 * *', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'supabase_url') || '/functions/v1/data-backups',
+       headers := jsonb_build_object('Content-Type','application/json','x-backup-cron-token',(select decrypted_secret from vault.decrypted_secrets where name = 'sas_backup_cron_token')),
+       body := jsonb_build_object('action','create','month',to_char((now() at time zone 'UTC' - interval '1 month'),'YYYY-MM'))
+     );
+   $$);
+   ```
+
+   Run `select cron.unschedule('sas-monthly-backup');` before re-running the schedule statement if you need to replace the job. The schedule runs entirely in Supabase; no browser session or frontend timer is involved.
+
 
 ## Run locally
 
@@ -48,7 +83,7 @@ Open the local address printed by Vite (usually `http://localhost:5173`). The lo
 
 ## Back up school data locally
 
-Run `npm run backup:data` to save a timestamped JSON snapshot of profiles, classes, instructor assignments, students, and attendance in the local `backups/` folder. The backup folder is ignored by Git. The script uses the service-role key from your local `.env`; keep the resulting backup private.
+Run `npm run backup:data` to save a timestamped JSON snapshot of profiles, classes, instructor assignments, students, and attendance in the local `backups/` folder. When using `npm run dev`, Data Management saves a restorable JSON copy in this project's `backups/` folder and then asks which format to download to your device: Excel, JSON, or PSV. The private Supabase copy remains JSON so it can be validated and restored. If the app is hosted, it cannot write into your computer's project folder, but it still offers the selected-format download. The backup folder is ignored by Git. The script uses the service-role key from your local `.env`; keep the resulting backup private.
 
 ## Teacher and student ownership
 
@@ -70,3 +105,7 @@ Import the project into Vercel, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_
 For an existing Supabase project, run supabase/migrations/20261213_class_student_management.sql in the Supabase SQL Editor after the original schema. Fresh installs can use the updated supabase/schema.sql. This adds class metadata, student profile fields, archive timestamps, and the class_instructors mapping table while preserving existing attendance rows.
 
 Student Management now stores monthly fee status and amount paid on each student. Re-run the updated migration file on existing Supabase projects so these student columns are added.
+
+### Teacher class number update
+
+Teachers can enter a class number when creating a class. On existing projects, run `supabase/migrations/20261215_teacher_class_numbers.sql` in the SQL Editor so the database preserves the teacher-entered value. The update does not allow teachers to change class numbers on existing classes.

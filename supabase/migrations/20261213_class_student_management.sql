@@ -93,7 +93,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then
     if tg_op = 'INSERT' then
-      new.class_number := 'CLS-' || upper(substr(replace(new.id::text, '-', ''), 1, 8));
+      new.class_number := upper(coalesce(nullif(btrim(new.class_number), ''), 'CLS-' || substr(replace(new.id::text, '-', ''), 1, 8)));
       new.class_type := '';
       new.monthly_fee := 0;
       new.class_time := '';
