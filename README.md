@@ -46,6 +46,10 @@ npm run dev
 
 Open the local address printed by Vite (usually `http://localhost:5173`). The login and data features need the schema, accounts, and Edge Functions above.
 
+## Back up school data locally
+
+Run `npm run backup:data` to save a timestamped JSON snapshot of profiles, classes, instructor assignments, students, and attendance in the local `backups/` folder. The backup folder is ignored by Git. The script uses the service-role key from your local `.env`; keep the resulting backup private.
+
 ## Teacher and student ownership
 
 Administrators create teacher accounts first, then assign each class to the teacher who teaches it. Students added to that class automatically belong to its assigned teacher. Teachers see only their own classes, students, and attendance. Administrators can review attendance for the whole school and filter the history by teacher, class, or date.
